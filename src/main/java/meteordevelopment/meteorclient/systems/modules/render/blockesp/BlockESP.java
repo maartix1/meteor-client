@@ -23,6 +23,8 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.dimension.DimensionType;
 
@@ -41,6 +43,16 @@ public class BlockESP extends Module {
     private final Setting<List<Block>> blocks = sgGeneral.add(new BlockListSetting.Builder()
         .name("blocks")
         .description("Blocks to search for.")
+        .onChanged(_ -> {
+            if (isActive() && Utils.canUpdate()) onActivate();
+        })
+        .build()
+    );
+
+    private final Setting<String> stateFilter = sgGeneral.add(new StringSetting.Builder()
+        .name("state-filter")
+        .description("Required block-state properties, for example ominous=true. Separate multiple properties with commas.")
+        .defaultValue("")
         .onChanged(_ -> {
             if (isActive() && Utils.canUpdate()) onActivate();
         })
@@ -123,7 +135,7 @@ public class BlockESP extends Module {
         for (ESPBlockData blockData : blockConfigs.get().values()) blockData.tickRainbow();
     }
 
-    ESPBlockData getBlockData(Block block) {
+    public boolean matchesBlockState(BlockState state) {\n        if (!blocks.get().contains(state.getBlock())) return false;\n\n        String filter = stateFilter.get().trim();\n        if (filter.isEmpty()) return true;\n\n        for (String entry : filter.split(",")) {\n            String[] propertyValue = entry.trim().split("=", 2);\n            if (propertyValue.length != 2) return false;\n\n            Property<?> property = state.getBlock().getStateDefinition().getProperty(propertyValue[0].trim());\n            if (property == null || !property.getName(state.getValue(property)).equalsIgnoreCase(propertyValue[1].trim())) return false;\n        }\n\n        return true;\n    }\n\n    ESPBlockData getBlockData(Block block) {
         ESPBlockData blockData = blockConfigs.get().get(block);
         return blockData == null ? defaultBlockConfig.get() : blockData;
     }
@@ -165,7 +177,7 @@ public class BlockESP extends Module {
     private void searchChunk(ChunkAccess chunk) {
         workerThread.submit(() -> {
             if (!isActive()) return;
-            ESPChunk schunk = ESPChunk.searchChunk(chunk, blocks.get());
+            ESPChunk schunk = ESPChunk.searchChunk(chunk, this::matchesBlockState);
 
             if (schunk.size() > 0) {
                 synchronized (chunks) {
@@ -193,10 +205,13 @@ public class BlockESP extends Module {
         int chunkZ = bz >> 4;
         long key = ChunkPos.pack(chunkX, chunkZ);
 
-        boolean added = blocks.get().contains(event.newState.getBlock()) && !blocks.get().contains(event.oldState.getBlock());
-        boolean removed = !added && !blocks.get().contains(event.newState.getBlock()) && blocks.get().contains(event.oldState.getBlock());
+        boolean oldMatches = matchesBlockState(event.oldState);
+        boolean newMatches = matchesBlockState(event.newState);
+        boolean added = newMatches && !oldMatches;
+        boolean removed = oldMatches && !newMatches;
+        boolean changedState = oldMatches && newMatches && !event.oldState.equals(event.newState);
 
-        if (added || removed) {
+        if (added || removed || changedState) {
             workerThread.submit(() -> {
                 synchronized (chunks) {
                     ESPChunk chunk = chunks.get(key);
