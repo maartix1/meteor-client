@@ -124,7 +124,7 @@ public class ESPBlock {
         blockPos.set(x + dir.getStepX(), y + dir.getStepY(), z + dir.getStepZ());
         BlockState neighbourState = mc.level.getBlockState(blockPos);
 
-        if (!neighbourState.equals(state)) return false;
+        if (neighbourState.getBlock() != state.getBlock()) return false;
 
         VoxelShape cube = Shapes.block();
         VoxelShape shape = state.getShape(mc.level, blockPos);
@@ -164,7 +164,7 @@ public class ESPBlock {
 
     private boolean isNeighbourDiagonal(double x, double y, double z) {
         blockPos.set(this.x + x, this.y + y, this.z + z);
-        return state.equals(mc.level.getBlockState(blockPos));
+        return state.getBlock() == mc.level.getBlockState(blockPos).getBlock();
     }
 
     public void render(Render3DEvent event) {
