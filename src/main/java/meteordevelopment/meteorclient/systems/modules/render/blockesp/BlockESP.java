@@ -135,7 +135,24 @@ public class BlockESP extends Module {
         for (ESPBlockData blockData : blockConfigs.get().values()) blockData.tickRainbow();
     }
 
-    public boolean matchesBlockState(BlockState state) {\n        if (!blocks.get().contains(state.getBlock())) return false;\n\n        String filter = stateFilter.get().trim();\n        if (filter.isEmpty()) return true;\n\n        for (String entry : filter.split(",")) {\n            String[] propertyValue = entry.trim().split("=", 2);\n            if (propertyValue.length != 2) return false;\n\n            Property<?> property = state.getBlock().getStateDefinition().getProperty(propertyValue[0].trim());\n            if (property == null || !property.getName(state.getValue(property)).equalsIgnoreCase(propertyValue[1].trim())) return false;\n        }\n\n        return true;\n    }\n\n    ESPBlockData getBlockData(Block block) {
+    public boolean matchesBlockState(BlockState state) {
+        if (!blocks.get().contains(state.getBlock())) return false;
+
+        String filter = stateFilter.get().trim();
+        if (filter.isEmpty()) return true;
+
+        for (String entry : filter.split(",")) {
+            String[] propertyValue = entry.trim().split("=", 2);
+            if (propertyValue.length != 2) return false;
+
+            Property<?> property = state.getBlock().getStateDefinition().getProperty(propertyValue[0].trim());
+            if (property == null || !property.getName(state.getValue(property)).equalsIgnoreCase(propertyValue[1].trim())) return false;
+        }
+
+        return true;
+    }
+
+    ESPBlockData getBlockData(Block block) {
         ESPBlockData blockData = blockConfigs.get().get(block);
         return blockData == null ? defaultBlockConfig.get() : blockData;
     }
@@ -226,7 +243,11 @@ public class BlockESP extends Module {
                     blockPos.set(bx, by, bz);
 
                     if (added) chunk.add(blockPos);
-                    else chunk.remove(blockPos);
+                    else if (removed) chunk.remove(blockPos);
+                    else {
+                        chunk.remove(blockPos);
+                        chunk.add(blockPos);
+                    }
 
                     // Update neighbour blocks
                     for (int x = -1; x < 2; x++) {
