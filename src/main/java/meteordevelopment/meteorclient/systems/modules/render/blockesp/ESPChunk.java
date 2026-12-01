@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-import java.util.List;
+import java.util.function.Predicate;
 
 import static meteordevelopment.meteorclient.MeteorClient.mc;
 import static meteordevelopment.meteorclient.utils.Utils.getRenderDistance;
@@ -86,7 +86,7 @@ public class ESPChunk {
     }
 
 
-    public static ESPChunk searchChunk(ChunkAccess chunk, List<Block> blocks) {
+    public static ESPChunk searchChunk(ChunkAccess chunk, Predicate<BlockState> statePredicate) {
         ESPChunk schunk = new ESPChunk(chunk.getPos().x(), chunk.getPos().z());
         if (schunk.shouldBeDeleted()) return schunk;
 
@@ -100,7 +100,7 @@ public class ESPChunk {
                     blockPos.set(x, y, z);
                     BlockState bs = chunk.getBlockState(blockPos);
 
-                    if (blocks.contains(bs.getBlock())) schunk.add(blockPos, false);
+                    if (statePredicate.test(bs)) schunk.add(blockPos, false);
                 }
             }
         }
