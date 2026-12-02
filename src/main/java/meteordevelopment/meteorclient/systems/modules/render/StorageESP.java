@@ -185,10 +185,10 @@ public class StorageESP extends Module {
         vertexConsumerProvider = new MeshBuilderVertexConsumerProvider(mesh);
     }
 
-    private void getBlockEntityColor(BlockEntity blockEntity) {
+    private void getBlockEntityColor(BlockEntity blockEntity, Set<BlockEntityType<?>> renderTypes, ShapeMode renderShapeMode, int renderFillOpacity) {
         render = false;
 
-        if (!storageBlocks.get().contains(blockEntity.getType())) return;
+        if (!renderTypes.contains(blockEntity.getType())) return;
 
         if (blockEntity instanceof TrappedChestBlockEntity)
             lineColor.set(trappedChest.get()); // Must come before ChestBlockEntity as it is the superclass of TrappedChestBlockEntity
@@ -202,9 +202,9 @@ public class StorageESP extends Module {
 
         render = true;
 
-        if (shapeMode.get() == ShapeMode.Sides || shapeMode.get() == ShapeMode.Both) {
+        if (renderShapeMode == ShapeMode.Sides || renderShapeMode == ShapeMode.Both) {
             sideColor.set(lineColor);
-            sideColor.a = fillOpacity.get();
+            sideColor.a = renderFillOpacity;
         }
     }
 
@@ -246,31 +246,41 @@ public class StorageESP extends Module {
     private void onRender(Render3DEvent event) {
         count = 0;
 
+        Mode renderMode = mode.get();
+        Set<BlockEntityType<?>> renderTypes = storageBlocks.get();
+        boolean renderOpenedBlocks = !hideOpened.get();
+        SettingColor renderOpenedColor = openedColor.get();
+        ShapeMode renderShapeMode = shapeMode.get();
+        int renderFillOpacity = fillOpacity.get();
+        double renderFadeDistance = fadeDistance.get();
+        double renderFadeDistanceSquared = renderFadeDistance * renderFadeDistance;
+        boolean renderTracers = tracers.get();
+
         for (BlockEntity blockEntity : Utils.blockEntities()) {
             // Check if the block has been interacted with (opened)
             boolean interacted = interactedBlocks.contains(blockEntity.getBlockPos());
-            if (interacted && hideOpened.get()) continue;  // Skip rendering if "hideOpened" is true
+            if (interacted && !renderOpenedBlocks) continue;  // Skip rendering if "hideOpened" is true
 
-            getBlockEntityColor(blockEntity);
+            getBlockEntityColor(blockEntity, renderTypes, renderShapeMode, renderFillOpacity);
 
             // Set the color to openedColor if its alpha is greater than 0
-            if (interacted && openedColor.get().a > 0) {
+            if (interacted && renderOpenedColor.a > 0) {
                 // openedColor takes precedence.
-                lineColor.set(openedColor.get());
-                sideColor.set(openedColor.get());
-                sideColor.a = fillOpacity.get(); // Maintain fill opacity setting for consistency
+                lineColor.set(renderOpenedColor);
+                sideColor.set(renderOpenedColor);
+                sideColor.a = renderFillOpacity; // Maintain fill opacity setting for consistency
             }
 
             if (render) {
                 double dist = PlayerUtils.squaredDistanceTo(blockEntity.getBlockPos().getX() + 0.5, blockEntity.getBlockPos().getY() + 0.5, blockEntity.getBlockPos().getZ() + 0.5);
                 double a = 1;
-                if (dist <= fadeDistance.get() * fadeDistance.get())
-                    a = dist / (fadeDistance.get() * fadeDistance.get());
+                if (dist <= renderFadeDistanceSquared)
+                    a = dist / renderFadeDistanceSquared;
 
                 if (a < 0.075) continue;
 
                 // Only start a mesh when there's something to render
-                if (count == 0 && mode.get() == Mode.Shader) {
+                if (count == 0 && renderMode == Mode.Shader) {
                     mesh.begin();
                 }
 
@@ -280,15 +290,15 @@ public class StorageESP extends Module {
                 lineColor.a *= a;
                 sideColor.a *= a;
 
-                if (tracers.get()) {
+                if (renderTracers) {
                     event.renderer.line(RenderUtils.center.x, RenderUtils.center.y, RenderUtils.center.z, blockEntity.getBlockPos().getX() + 0.5, blockEntity.getBlockPos().getY() + 0.5, blockEntity.getBlockPos().getZ() + 0.5, lineColor);
                 }
 
-                if (mode.get() == Mode.Box) {
-                    renderBox(event, blockEntity);
+                if (renderMode == Mode.Box) {
+                    renderBox(event, blockEntity, renderShapeMode);
                 }
 
-                if (mode.get() == Mode.Shader) {
+                if (renderMode == Mode.Shader) {
                     renderShader(event, blockEntity);
                 }
 
@@ -299,7 +309,7 @@ public class StorageESP extends Module {
             }
         }
 
-        if (mode.get() == Mode.Shader && count > 0) {
+        if (renderMode == Mode.Shader && count > 0) {
             MeshRenderer.begin()
                 .attachments(PostProcessShaders.STORAGE_OUTLINE.framebuffer)
                 .clearColor(Color.CLEAR)
@@ -312,7 +322,7 @@ public class StorageESP extends Module {
     }
 
 
-    private void renderBox(Render3DEvent event, BlockEntity blockEntity) {
+    private void renderBox(Render3DEvent event, BlockEntity blockEntity, ShapeMode renderShapeMode) {
         double x1 = blockEntity.getBlockPos().getX();
         double y1 = blockEntity.getBlockPos().getY();
         double z1 = blockEntity.getBlockPos().getZ();
@@ -340,7 +350,7 @@ public class StorageESP extends Module {
             if (Dir.isNot(excludeDir, Dir.SOUTH)) z2 -= a;
         }
 
-        event.renderer.box(x1, y1, z1, x2, y2, z2, sideColor, lineColor, shapeMode.get(), excludeDir);
+        event.renderer.box(x1, y1, z1, x2, y2, z2, sideColor, lineColor, renderShapeMode, excludeDir);
     }
 
     private void renderShader(Render3DEvent event, BlockEntity blockEntity) {
