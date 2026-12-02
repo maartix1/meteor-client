@@ -185,7 +185,7 @@ public class StorageESP extends Module {
         vertexConsumerProvider = new MeshBuilderVertexConsumerProvider(mesh);
     }
 
-    private void getBlockEntityColor(BlockEntity blockEntity, Set<BlockEntityType<?>> renderTypes, ShapeMode renderShapeMode, int renderFillOpacity) {
+    private void getBlockEntityColor(BlockEntity blockEntity, List<BlockEntityType<?>> renderTypes, ShapeMode renderShapeMode, int renderFillOpacity) {
         render = false;
 
         if (!renderTypes.contains(blockEntity.getType())) return;
@@ -247,7 +247,7 @@ public class StorageESP extends Module {
         count = 0;
 
         Mode renderMode = mode.get();
-        Set<BlockEntityType<?>> renderTypes = storageBlocks.get();
+        List<BlockEntityType<?>> renderTypes = storageBlocks.get();
         boolean renderOpenedBlocks = !hideOpened.get();
         SettingColor renderOpenedColor = openedColor.get();
         ShapeMode renderShapeMode = shapeMode.get();
