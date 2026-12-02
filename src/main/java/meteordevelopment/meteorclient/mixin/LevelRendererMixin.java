@@ -98,8 +98,9 @@ public abstract class LevelRendererMixin implements ILevelRenderer {
             );
         }
 
+        ESP esp = Modules.get().get(ESP.class);
         draw(levelRenderState, poseStack, PostProcessShaders.CHAMS, chamsRenderCommandQueue, _ -> Color.WHITE);
-        draw(levelRenderState, poseStack, PostProcessShaders.ENTITY_OUTLINE, entityOutlineRenderCommandQueue, entity -> Modules.get().get(ESP.class).getColor(entity));
+        draw(levelRenderState, poseStack, PostProcessShaders.ENTITY_OUTLINE, entityOutlineRenderCommandQueue, esp::getColor);
     }
 
     @Unique
