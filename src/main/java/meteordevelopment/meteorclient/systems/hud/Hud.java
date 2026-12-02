@@ -237,11 +237,10 @@ public class Hud extends System<Hud> implements Iterable<HudElement> {
         HudRenderer.INSTANCE.begin(event.graphics);
 
         for (HudElement element : elements) {
-            element.updatePos();
+            if (!element.isActive() && !element.isInEditor()) continue;
 
-            if (element.isActive() || element.isInEditor()) {
-                element.render(HudRenderer.INSTANCE);
-            }
+            element.updatePos();
+            element.render(HudRenderer.INSTANCE);
         }
 
         HudRenderer.INSTANCE.end();
