@@ -119,8 +119,11 @@ public abstract class EntityMixin {
     @ModifyReturnValue(method = "isInvisibleTo", at = @At("RETURN"))
     private boolean isInvisibleToCanceller(boolean original) {
         if (!Utils.canUpdate()) return original;
-        ESP esp = Modules.get().get(ESP.class);
-        if (Modules.get().get(NoRender.class).noInvisibility() || esp.isActive() && !esp.shouldSkip((Entity) (Object) this))
+
+        Modules modules = Modules.get();
+        NoRender noRender = modules.get(NoRender.class);
+        ESP esp = modules.get(ESP.class);
+        if (noRender.noInvisibility() || esp.isActive() && !esp.shouldSkip((Entity) (Object) this))
             return false;
         return original;
     }
