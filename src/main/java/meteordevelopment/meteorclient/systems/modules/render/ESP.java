@@ -233,38 +233,43 @@ public class ESP extends Module {
 
         count = 0;
 
+        Mode renderMode = mode.get();
+        ShapeMode renderShapeMode = shapeMode.get();
+        boolean renderTargetHitbox = targetHitbox.get();
+        double renderFillOpacity = fillOpacity.get();
+
         Entity target = null;
-        if (highlightTarget.get() && targetHitbox.get() && mc.hitResult instanceof EntityHitResult hr)
+        if (highlightTarget.get() && renderTargetHitbox && mc.hitResult instanceof EntityHitResult hr)
             target = hr.getEntity();
 
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (target != entity && shouldSkip(entity)) continue;
-            if (target == entity || mode.get() == Mode.Box || mode.get() == Mode.Wireframe)
-                drawBoundingBox(event, entity);
+            if (target == entity || renderMode == Mode.Box || renderMode == Mode.Wireframe)
+                drawBoundingBox(event, entity, renderMode, renderShapeMode, renderTargetHitbox, renderFillOpacity);
             count++;
         }
     }
 
-    private void drawBoundingBox(Render3DEvent event, Entity entity) {
+    private void drawBoundingBox(Render3DEvent event, Entity entity, Mode renderMode, ShapeMode renderShapeMode, boolean renderTargetHitbox, double renderFillOpacity) {
         Color color = getColor(entity);
         if (color != null) {
             lineColor.set(color);
-            sideColor.set(color).a((int) (sideColor.a * fillOpacity.get()));
+            sideColor.set(color).a((int) (sideColor.a * renderFillOpacity));
         }
 
-        if (mode.get() == Mode.Wireframe) {
-            WireframeEntityRenderer.render(event, entity, 1, sideColor, lineColor, shapeMode.get());
+        if (renderMode == Mode.Wireframe) {
+            WireframeEntityRenderer.render(event, entity, 1, sideColor, lineColor, renderShapeMode);
         }
 
         boolean target = drawAsTarget(entity);
 
-        if (mode.get() == Mode.Box || (targetHitbox.get() && target)) {
+        if (renderMode == Mode.Box || (renderTargetHitbox && target)) {
             double x = Mth.lerp(event.tickDelta, entity.xOld, entity.getX()) - entity.getX();
             double y = Mth.lerp(event.tickDelta, entity.yOld, entity.getY()) - entity.getY();
             double z = Mth.lerp(event.tickDelta, entity.zOld, entity.getZ()) - entity.getZ();
 
-            ShapeMode shape = shapeMode.get();
-            if (target && mode.get() != Mode.Box) shape = ShapeMode.Lines;
+            ShapeMode shape = renderShapeMode;
+            if (target && renderMode != Mode.Box) shape = ShapeMode.Lines;
             if (target) lineColor.set(targetHitboxColor.get());
 
             AABB box = entity.getBoundingBox();
@@ -280,6 +285,9 @@ public class ESP extends Module {
 
         Renderer2D.COLOR.begin();
         count = 0;
+
+        ShapeMode renderShapeMode = shapeMode.get();
+        double renderFillOpacity = fillOpacity.get();
 
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (shouldSkip(entity)) continue;
@@ -310,15 +318,15 @@ public class ESP extends Module {
             Color color = getColor(entity);
             if (color != null) {
                 lineColor.set(color);
-                sideColor.set(color).a((int) (sideColor.a * fillOpacity.get()));
+                sideColor.set(color).a((int) (sideColor.a * renderFillOpacity));
             }
 
             // Render
-            if (shapeMode.get() != ShapeMode.Lines && sideColor.a > 0) {
+            if (renderShapeMode != ShapeMode.Lines && sideColor.a > 0) {
                 Renderer2D.COLOR.quad(pos1.x, pos1.y, pos2.x - pos1.x, pos2.y - pos1.y, sideColor);
             }
 
-            if (shapeMode.get() != ShapeMode.Sides) {
+            if (renderShapeMode != ShapeMode.Sides) {
                 Renderer2D.COLOR.line(pos1.x, pos1.y, pos1.x, pos2.y, lineColor);
                 Renderer2D.COLOR.line(pos2.x, pos1.y, pos2.x, pos2.y, lineColor);
                 Renderer2D.COLOR.line(pos1.x, pos1.y, pos2.x, pos1.y, lineColor);
