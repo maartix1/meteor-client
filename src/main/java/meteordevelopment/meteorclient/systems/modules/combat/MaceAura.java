@@ -23,6 +23,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 public class MaceAura extends Module {
@@ -35,16 +36,6 @@ public class MaceAura extends Module {
         .range(0.1, 10.0)
         .sliderMax(10.0)
         .decimalPlaces(1)
-        .build()
-    );
-
-    private final Setting<Double> height = sgGeneral.add(new DoubleSetting.Builder()
-        .name("height")
-        .description("Vertical position offset used during the two-stage attack.")
-        .defaultValue(100.0)
-        .range(1.0, 255.0)
-        .sliderMax(255.0)
-        .decimalPlaces(0)
         .build()
     );
 
@@ -78,22 +69,22 @@ public class MaceAura extends Module {
 
     private final Setting<Boolean> triggerOnClick = sgGeneral.add(new BoolSetting.Builder()
         .name("trigger-on-click")
-        .description("Only start an attack while the attack key is held.")
+        .description("Only start a jump while the attack key is held.")
         .defaultValue(false)
         .build()
     );
 
     private LivingEntity selectedTarget;
-    private boolean jumped;
+    private boolean jumping;
 
     public MaceAura() {
-        super(Categories.Combat, "mace-aura", "Selects nearby entities and performs a two-stage mace attack.");
+        super(Categories.Combat, "mace-aura", "Jumps normally and attacks a selected target while descending with a mace.");
     }
 
     @Override
     public void onDeactivate() {
         selectedTarget = null;
-        jumped = false;
+        jumping = false;
     }
 
     @EventHandler
@@ -138,46 +129,39 @@ public class MaceAura extends Module {
 
     @EventHandler
     private void onTick(TickEvent.Post event) {
-        if (mc.player == null || mc.level == null || mc.player.connection == null || mc.gameMode == null) return;
-        if (mc.player.getAttackStrengthScale(0) != 1) return;
+        if (mc.player == null || mc.level == null || mc.gameMode == null) return;
 
-        if (!jumped) {
+        if (!jumping) {
             if (triggerOnClick.get() && !mc.options.keyAttack.isDown()) return;
+            if (mc.player.getAttackStrengthScale(0) < 1.0f) return;
+            if (!mc.player.getMainHandItem().is(Items.MACE)) return;
+            if (!mc.player.onGround()) return;
 
             LivingEntity target = selectedTarget;
             if (target == null || target.isRemoved() || !target.isAlive()) return;
 
-            sendStatusPackets();
-
-            Vec3 elevatedPosition = mc.player.position().add(0.0, height.get(), 0.0);
-            mc.player.connection.send(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos(
-                elevatedPosition.x, elevatedPosition.y, elevatedPosition.z, false, false
-            ));
-
-            jumped = true;
-        } else {
-            sendStatusPackets();
-
-            Vec3 originalPosition = mc.player.position();
-            mc.player.connection.send(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos(
-                originalPosition.x, originalPosition.y, originalPosition.z, false, false
-            ));
-
-            LivingEntity target = selectedTarget;
-            if (target != null && !target.isRemoved() && target.isAlive()) {
-                mc.gameMode.attack(mc.player, target);
-                SwingMode.Both.attackSwing(InteractionHand.MAIN_HAND);
-            }
-
-            jumped = false;
+            mc.player.jumpFromGround();
+            jumping = true;
+            return;
         }
-    }
 
-    private void sendStatusPackets() {
-        int packetsRequired = (int) Math.ceil(Math.abs(height.get() / 10.0));
-        for (int i = 0; i < packetsRequired; i++) {
-            mc.player.connection.send(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.StatusOnly(false, false));
+        // Wait until the player is descending; vanilla movement handles all position packets.
+        if (mc.player.onGround()) {
+            jumping = false;
+            return;
         }
+
+        if (mc.player.getDeltaMovement().y >= 0.0) return;
+
+        LivingEntity target = selectedTarget;
+        if (target != null && !target.isRemoved() && target.isAlive()
+            && mc.player.getMainHandItem().is(Items.MACE)
+            && mc.player.getAttackStrengthScale(0) >= 1.0f) {
+            mc.gameMode.attack(mc.player, target);
+            SwingMode.Both.attackSwing(InteractionHand.MAIN_HAND);
+        }
+
+        jumping = false;
     }
 
     private Vec3 interpolatedPosition(Entity entity, float tickDelta) {
