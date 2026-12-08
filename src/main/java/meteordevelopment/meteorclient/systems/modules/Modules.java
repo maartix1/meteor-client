@@ -458,6 +458,7 @@ public class Modules extends System<Modules> {
         add(new InstantRebreak());
         add(new LiquidInteract());
         add(new MiddleClickExtra());
+        add(new PearlThrow());
         add(new Multitask());
         add(new NameProtect());
         add(new NoInteract());
