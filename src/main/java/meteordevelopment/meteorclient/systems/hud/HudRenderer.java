@@ -44,6 +44,7 @@ public class HudRenderer {
 
     private final Hud hud = Hud.get();
     private final List<Runnable> postTasks = new ArrayList<>();
+    private float guiScale = 1.0f;
 
     private final Int2ObjectMap<FontHolder> fontsInUse = new Int2ObjectOpenHashMap<>();
     private final LoadingCache<Integer, FontHolder> fontCache = CacheBuilder.newBuilder()
@@ -62,6 +63,7 @@ public class HudRenderer {
     }
 
     public void begin(GuiGraphicsExtractor graphics) {
+        guiScale = (float) mc.getWindow().getGuiScale();
         Renderer2D.COLOR.begin();
 
         this.graphics = graphics;
@@ -70,7 +72,7 @@ public class HudRenderer {
         graphics.nextStratum();
 
         graphics.pose().pushMatrix();
-        graphics.pose().scale(1.0f / mc.getWindow().getGuiScale());
+        graphics.pose().scale(1.0f / guiScale);
 
         if (!hud.hasCustomFont()) {
             VanillaTextRenderer.INSTANCE.begin(graphics);
@@ -78,40 +80,49 @@ public class HudRenderer {
     }
 
     public void end() {
-        Renderer2D.COLOR.render();
+        GuiGraphicsExtractor currentGraphics = graphics;
+        if (currentGraphics == null) return;
 
-        if (hud.hasCustomFont()) {
-            // Render fonts that were visited this frame and move to cache which weren't visited
-            for (Iterator<FontHolder> it = fontsInUse.values().iterator(); it.hasNext(); ) {
-                FontHolder fontHolder = it.next();
+        try {
+            Renderer2D.COLOR.render();
 
-                if (fontHolder.visited) {
-                    MeshRenderer.begin()
-                        .attachments(mc.gameRenderer.mainRenderTarget())
-                        .pipeline(MeteorRenderPipelines.UI_TEXT)
-                        .mesh(fontHolder.getMesh())
-                        .sampler("u_Texture", fontHolder.font.texture.getTextureView(), fontHolder.font.texture.getSampler())
-                        .end();
-                } else {
-                    it.remove();
-                    fontCache.put(fontHolder.font.getHeight(), fontHolder);
+            if (hud.hasCustomFont()) {
+                // Render fonts that were visited this frame and move to cache which weren't visited.
+                for (Iterator<FontHolder> it = fontsInUse.values().iterator(); it.hasNext(); ) {
+                    FontHolder fontHolder = it.next();
+
+                    if (fontHolder.visited) {
+                        MeshRenderer.begin()
+                            .attachments(mc.gameRenderer.mainRenderTarget())
+                            .pipeline(MeteorRenderPipelines.UI_TEXT)
+                            .mesh(fontHolder.getMesh())
+                            .sampler("u_Texture", fontHolder.font.texture.getTextureView(), fontHolder.font.texture.getSampler())
+                            .end();
+                    } else {
+                        it.remove();
+                        fontCache.put(fontHolder.font.getHeight(), fontHolder);
+                    }
                 }
-
-                fontHolder.visited = false;
+            } else {
+                VanillaTextRenderer.INSTANCE.end();
+                VanillaTextRenderer.INSTANCE.scaleIndividually = false;
             }
-        } else {
-            VanillaTextRenderer.INSTANCE.end();
-            VanillaTextRenderer.INSTANCE.scaleIndividually = false;
+
+            for (Runnable task : postTasks) task.run();
+        } finally {
+            postTasks.clear();
+            for (FontHolder fontHolder : fontsInUse.values()) fontHolder.visited = false;
+
+            try {
+                currentGraphics.pose().popMatrix();
+            } finally {
+                try {
+                    currentGraphics.nextStratum();
+                } finally {
+                    graphics = null;
+                }
+            }
         }
-
-        for (Runnable task : postTasks) task.run();
-        postTasks.clear();
-
-        graphics.pose().popMatrix();
-
-        graphics.nextStratum();
-
-        graphics = null;
     }
 
     public void line(double x1, double y1, double x2, double y2, Color color) {
@@ -153,12 +164,14 @@ public class HudRenderer {
 
         if (shadow) {
             int preShadowA = CustomTextRenderer.SHADOW_COLOR.a;
-            CustomTextRenderer.SHADOW_COLOR.a = (int) (color.a / 255.0 * preShadowA);
+            try {
+                CustomTextRenderer.SHADOW_COLOR.a = (int) (color.a / 255.0 * preShadowA);
 
-            width = font.render(mesh, text, x + 1, y + 1, CustomTextRenderer.SHADOW_COLOR, scale);
-            font.render(mesh, text, x, y, color, scale);
-
-            CustomTextRenderer.SHADOW_COLOR.a = preShadowA;
+                width = font.render(mesh, text, x + 1, y + 1, CustomTextRenderer.SHADOW_COLOR, scale);
+                font.render(mesh, text, x, y, color, scale);
+            } finally {
+                CustomTextRenderer.SHADOW_COLOR.a = preShadowA;
+            }
         } else {
             width = font.render(mesh, text, x, y, color, scale);
         }
@@ -231,23 +244,26 @@ public class HudRenderer {
         float lastLastHeadYaw = entity.yHeadRotO;
         float lastHeadYaw = entity.yHeadRot;
 
-        float tanYaw = (float) Math.atan((yaw) / 40.0f);
-        float tanPitch = (float) Math.atan((pitch) / 40.0f);
-        entity.yBodyRot = 180.0f + tanYaw * 20.0f;
-        entity.setYRot(180.0f + tanYaw * 40.0f);
-        entity.setXRot(-tanPitch * 20.0f);
-        entity.yHeadRot = entity.getYRot();
-        entity.yHeadRotO = entity.getYRot();
+        LivingEntityRenderState state;
+        try {
+            float tanYaw = (float) Math.atan((yaw) / 40.0f);
+            float tanPitch = (float) Math.atan((pitch) / 40.0f);
+            entity.yBodyRot = 180.0f + tanYaw * 20.0f;
+            entity.setYRot(180.0f + tanYaw * 40.0f);
+            entity.setXRot(-tanPitch * 20.0f);
+            entity.yHeadRot = entity.getYRot();
+            entity.yHeadRotO = entity.getYRot();
 
-        var state = (LivingEntityRenderState) mc.getEntityRenderDispatcher().getRenderer(entity).createRenderState(entity, 1);
+            state = (LivingEntityRenderState) mc.getEntityRenderDispatcher().getRenderer(entity).createRenderState(entity, 1);
+        } finally {
+            entity.yBodyRot = previousBodyYaw;
+            entity.setYRot(previousYaw);
+            entity.setXRot(previousPitch);
+            entity.yHeadRot = lastHeadYaw;
+            entity.yHeadRotO = lastLastHeadYaw;
+        }
 
-        entity.yBodyRot = previousBodyYaw;
-        entity.setYRot(previousYaw);
-        entity.setXRot(previousPitch);
-        entity.yHeadRot = lastHeadYaw;
-        entity.yHeadRotO = lastLastHeadYaw;
-
-        float s = 1.0f / mc.getWindow().getGuiScale();
+        float s = 1.0f / guiScale;
         int x1 = (int) (x * s);
         int y1 = (int) (y * s);
         int x2 = (int) ((x + width) * s);
