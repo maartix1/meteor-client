@@ -550,7 +550,7 @@ public class NoFall extends Module {
 
         // Queue rotation even while the target is out of reach. This makes the camera and
         // server view start tracking the landing point early, just like queueBucketUse().
-        if (rotate.get()) Rotations.rotate(yaw, pitch, Integer.MAX_VALUE, true, useBoat);
+        if (rotate.get()) Rotations.rotate(yaw, pitch, Integer.MAX_VALUE, useBoat);
         else pendingPlacementUse = useBoat;
     }
 
